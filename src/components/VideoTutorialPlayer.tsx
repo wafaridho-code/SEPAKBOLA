@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Captions,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
@@ -9,6 +10,8 @@ import {
   VolumeX
 } from 'lucide-react';
 import type { TechniqueSpec } from '../data/curriculum';
+import { BroadcastVideoScene } from '../three/BroadcastVideoScene';
+import { coachVoice } from '../utils/coachVoice';
 import { soccerAudio } from '../utils/soundEffects';
 
 interface VideoTutorialPlayerProps {
@@ -50,6 +53,48 @@ function formatSec(sec: number): string {
   return `00:${s < 10 ? '0' : ''}${s}`;
 }
 
+function drawTopDownCleat(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rot: number,
+  fill: string,
+  accent: string
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+
+  // Sculpted anatomical top-down boot silhouette
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(0, -25); // toe tip
+  ctx.bezierCurveTo(10, -24, 12, -12, 10, 4);
+  ctx.bezierCurveTo(9, 15, 8, 22, 0, 23); // heel
+  ctx.bezierCurveTo(-8, 22, -9, 15, -10, 4);
+  ctx.bezierCurveTo(-12, -12, -10, -24, 0, -25);
+  ctx.closePath();
+  ctx.fill();
+
+  // Collar opening
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.ellipse(0, 12, 6, 7.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Shoelace bridge
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 3; i++) {
+    const ly = -12 + i * 5;
+    ctx.beginPath();
+    ctx.moveTo(-4, ly);
+    ctx.lineTo(4, ly + 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function VideoTutorialPlayer({
   technique,
   progress,
@@ -58,7 +103,11 @@ export function VideoTutorialPlayer({
   onPlayingChange,
   externalSeekNonce
 }: VideoTutorialPlayerProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const webglHostRef = useRef<HTMLDivElement | null>(null);
+  const hudCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sceneRef = useRef<BroadcastVideoScene | null>(null);
+  const [webglFailed, setWebglFailed] = useState(false);
+
   const progressRef = useRef(progress);
   progressRef.current = progress;
 
@@ -75,6 +124,8 @@ export function VideoTutorialPlayer({
 
   const [soundOn, setSoundOn] = useState(true);
   const [voiceNarration, setVoiceNarration] = useState(false);
+  const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const lastStageSpokenRef = useRef<string>('');
   const lastAudioTriggerRef = useRef<number>(-1);
@@ -85,33 +136,50 @@ export function VideoTutorialPlayer({
   useEffect(() => {
     lastStageSpokenRef.current = '';
     lastAudioTriggerRef.current = -1;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    setVoiceError(null);
+    coachVoice.stop();
+    sceneRef.current?.setTechnique(technique.id);
   }, [technique.id]);
 
-  // Speak Indonesian coaching cue when stage changes & voiceNarration is active
+  // Speak Indonesian 40yo male coach voice when stage changes & voiceNarration is active
   const activeStage =
     technique.stages.find((s) => progress >= s.startT && progress <= s.endT) ??
     technique.stages[0];
 
   useEffect(() => {
+    if (!voiceNarration) {
+      coachVoice.stop();
+      setVoiceLoading(false);
+      return;
+    }
+    coachVoice.prefetch(technique.stages.map((s) => s.narrationText));
+  }, [voiceNarration, technique]);
+
+  useEffect(() => {
     if (!voiceNarration || !isPlaying) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      if (!voiceNarration) {
+        coachVoice.stop();
+        setVoiceLoading(false);
       }
       return;
     }
     const key = `${technique.id}:${activeStage.id}`;
     if (lastStageSpokenRef.current !== key) {
       lastStageSpokenRef.current = key;
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(activeStage.narrationText);
-        utter.lang = 'id-ID';
-        utter.rate = speed >= 1 ? 1.0 : 0.9;
-        window.speechSynthesis.speak(utter);
-      }
+      void coachVoice.speak(activeStage.narrationText, {
+        rate: speed >= 1 ? 1.0 : 0.9,
+        onLoading: () => {
+          setVoiceError(null);
+          setVoiceLoading(true);
+        },
+        onStart: () => setVoiceLoading(false),
+        onEnd: () => setVoiceLoading(false),
+        onError: (msg) => {
+          setVoiceLoading(false);
+          setVoiceError(msg);
+          setVoiceNarration(false);
+        }
+      });
     }
   }, [voiceNarration, isPlaying, activeStage, technique.id, speed]);
 
@@ -122,467 +190,203 @@ export function VideoTutorialPlayer({
   // Cleanup speech on unmount
   useEffect(() => {
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      coachVoice.stop();
     };
   }, []);
 
-  // Render broadcast-style instructional coaching video on 1280x720 Canvas2D
+  // Initialize 3D Broadcast Athlete Scene once
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const host = webglHostRef.current;
+    if (!host) return;
+    try {
+      const scene = new BroadcastVideoScene(host, () => setWebglFailed(true));
+      scene.setTechnique(technique.id);
+      sceneRef.current = scene;
+      return () => {
+        sceneRef.current = null;
+        scene.dispose();
+      };
+    } catch {
+      setWebglFailed(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Frame-locked loop driving 3D Realistic Human Demonstrator + Broadcast HUD Canvas
+  useEffect(() => {
+    const hudCanvas = hudCanvasRef.current;
+    if (!hudCanvas) return;
+    const ctx = hudCanvas.getContext('2d');
     if (!ctx) return;
 
     let rafId = 0;
+    let timerId = 0;
+    let disposed = false;
     let lastTime = performance.now();
 
-    const drawFrame = (now: number) => {
-      const dt = Math.min((now - lastTime) / 1000, 0.08);
-      lastTime = now;
-
-      if (isPlayingRef.current) {
-        let nextT = progressRef.current + (dt * speedRef.current) / technique.videoDurationSec;
-        if (nextT >= 1) {
-          nextT = 0;
-          lastStageSpokenRef.current = '';
-          lastAudioTriggerRef.current = -1;
-        }
-        progressRef.current = nextT;
-        callbacksRef.current.onProgressChange(nextT);
-      }
-
-      const t = progressRef.current;
-      const W = canvas.width;
-      const H = canvas.height;
-      const stage =
-        technique.stages.find((s) => t >= s.startT && t <= s.endT) ?? technique.stages[0];
-
-      // 1. Stadium Daylight Sky & Turf Backdrop
+    const drawFallback2DScene = (t: number, W: number, H: number) => {
       const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.68);
       skyGrad.addColorStop(0, '#bae6fd');
       skyGrad.addColorStop(1, '#e0f2fe');
       ctx.fillStyle = skyGrad;
       ctx.fillRect(0, 0, W, H * 0.68);
 
-      // Distant stadium silhouette
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.moveTo(0, H * 0.68);
-      ctx.lineTo(0, H * 0.52);
-      ctx.lineTo(W * 0.3, H * 0.49);
-      ctx.lineTo(W * 0.65, H * 0.53);
-      ctx.lineTo(W, H * 0.48);
-      ctx.lineTo(W, H * 0.68);
-      ctx.closePath();
-      ctx.fill();
-
-      // Turf stripes
       const groundY = H * 0.72;
-      const turfGrad = ctx.createLinearGradient(0, groundY - 40, 0, H);
+      const turfGrad = ctx.createLinearGradient(0, groundY - 35, 0, H);
       turfGrad.addColorStop(0, '#2f7a3e');
       turfGrad.addColorStop(1, '#1e5a2b');
       ctx.fillStyle = turfGrad;
       ctx.fillRect(0, groundY - 35, W, H - (groundY - 35));
 
-      // Chalk pitch line
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
       ctx.fillRect(0, groundY + 4, W, 4);
 
-      // Distance markers along ground (1m increments)
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.font = '500 16px "IBM Plex Mono", monospace';
-      for (let m = 0; m <= 6; m++) {
-        const mx = 220 + m * 145;
-        ctx.fillRect(mx, groundY + 4, 2, 12);
-        ctx.fillText(`${m}m`, mx - 10, groundY + 34);
-      }
-
-      // 2. Compute 2D Side-View Kinematics
       const id = technique.id;
       const isDribble = id.startsWith('dribble');
       const isTrap = id.startsWith('trap');
       const isKick = id.startsWith('kick');
 
       let px = 380;
-      let py = groundY;
+      const py = groundY;
       let torsoTilt = 0.14;
       let plantHip = -0.15;
       let plantKnee = 0.2;
       let kickHip = 0.2;
       let kickKnee = 0.3;
-      let kickAnkle = 0.1;
-
-      let bx = 450;
+      let bx = 455;
       let by = groundY - 22;
-      let impactPulse = 0;
 
       if (isKick) {
         px = evalKeys(t, [[0, 260], [0.34, 390], [1, 415]]);
         plantHip = evalKeys(t, [[0, 0.2], [0.34, -0.22], [1, 0.05]]);
         plantKnee = evalKeys(t, [[0, 0.15], [0.34, 0.25], [1, 0.1]]);
-
-        kickHip = evalKeys(t, [
-          [0, -0.1],
-          [0.36, id === 'kick_instep' ? 0.92 : 0.65],
-          [0.54, -0.4],
-          [0.82, id === 'kick_instep' ? -0.95 : -0.68],
-          [1, -0.22]
-        ]);
-        kickKnee = evalKeys(t, [
-          [0, 0.2],
-          [0.38, id === 'kick_instep' ? 1.25 : 0.85],
-          [0.54, 0.22],
-          [0.82, 0.14],
-          [1, 0.15]
-        ]);
-        kickAnkle = id === 'kick_instep' ? 0.6 : 0.1;
-        torsoTilt = evalKeys(t, [[0, 0.12], [0.54, id === 'kick_instep' ? 0.26 : 0.16], [1, 0.08]]);
-
-        if (t < 0.54) {
-          bx = 455;
-          by = groundY - 22;
-        } else {
+        kickHip = evalKeys(t, [[0, -0.1], [0.36, 0.75], [0.54, -0.36], [0.82, -0.78], [1, -0.22]]);
+        kickKnee = evalKeys(t, [[0, 0.2], [0.38, 1.05], [0.54, 0.22], [1, 0.15]]);
+        torsoTilt = evalKeys(t, [[0, 0.12], [0.54, 0.2], [1, 0.08]]);
+        if (t >= 0.54) {
           const u = (t - 0.54) / 0.46;
-          bx = 455 + u * (id === 'kick_instep' ? 680 : 560);
-          by =
-            groundY -
-            22 -
-            (id === 'kick_instep'
-              ? Math.sin(u * Math.PI * 0.72) * 165
-              : id === 'kick_outside'
-              ? Math.sin(u * Math.PI) * 45
-              : 0);
-          impactPulse = Math.max(0, 1 - u * 4.5);
-        }
-
-        if (isPlayingRef.current && t >= 0.53 && t <= 0.6 && lastAudioTriggerRef.current !== 1) {
-          lastAudioTriggerRef.current = 1;
-          soccerAudio.playKick(id === 'kick_instep' ? 1.15 : 0.9);
-        } else if (t < 0.45) {
-          lastAudioTriggerRef.current = -1;
+          bx = 455 + u * 600;
+          by = groundY - 22 - (id === 'kick_instep' ? Math.sin(u * Math.PI * 0.72) * 165 : 0);
         }
       } else if (isDribble) {
-        // Draw cones along path
-        const coneXs = [430, 595, 760, 925];
-        coneXs.forEach((cx) => {
-          ctx.fillStyle = '#f97316';
-          ctx.beginPath();
-          ctx.moveTo(cx - 18, groundY + 4);
-          ctx.lineTo(cx, groundY - 48);
-          ctx.lineTo(cx + 18, groundY + 4);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = '#ea580c';
-          ctx.fillRect(cx - 22, groundY, 44, 6);
-        });
-
         const phase = clamp01((t - 0.1) / 0.82);
         px = evalKeys(t, [[0, 220], [0.15, 270], [0.88, 920], [1, 975]]);
         const stride = Math.sin(phase * Math.PI * 9);
-        const amp = t < 0.1 || t > 0.9 ? 0.15 : 0.58;
-        py = groundY - Math.abs(Math.cos(phase * Math.PI * 9)) * 8;
         torsoTilt = 0.24;
-        plantHip = stride * amp;
-        plantKnee = Math.max(0.15, -stride * 0.55 + 0.32);
-        kickHip = -stride * amp;
-        kickKnee = Math.max(0.15, stride * 0.55 + 0.32);
-
+        plantHip = stride * 0.52;
+        plantKnee = Math.max(0.15, -stride * 0.5 + 0.3);
+        kickHip = -stride * 0.52;
+        kickKnee = Math.max(0.15, stride * 0.5 + 0.3);
         bx = px + 65 + Math.abs(stride) * 14;
-        by = groundY - 22;
-
-        const bucket = Math.floor(phase * 5);
-        if (isPlayingRef.current && t > 0.15 && t < 0.88 && bucket !== lastAudioTriggerRef.current) {
-          lastAudioTriggerRef.current = bucket;
-          soccerAudio.playDribbleTap();
-          impactPulse = 0.7;
-        }
       } else if (isTrap) {
-        px = 380;
-        torsoTilt = 0.12;
-        plantHip = -0.1;
-        plantKnee = 0.18;
-
-        if (id === 'trap_inside') {
-          kickHip = evalKeys(t, [[0, -0.15], [0.35, -0.45], [0.5, -0.45], [0.68, -0.06], [1, -0.05]]);
-          kickKnee = evalKeys(t, [[0, 0.2], [0.45, 0.4], [0.68, 0.24], [1, 0.14]]);
-          if (t < 0.5) {
-            bx = lerp(1040, 442, t / 0.5);
-            by = groundY - 22;
-          } else {
-            const u = clamp01((t - 0.5) / 0.22);
-            bx = lerp(442, 415, u);
-            by = groundY - 22;
-            impactPulse = Math.max(0, 1 - u * 3);
-          }
-        } else if (id === 'trap_sole') {
-          kickHip = evalKeys(t, [[0, -0.15], [0.35, -0.5], [0.5, -0.46], [0.7, -0.35], [1, -0.28]]);
-          kickKnee = evalKeys(t, [[0, 0.2], [0.35, 0.42], [0.5, 0.35], [1, 0.22]]);
-          kickAnkle = evalKeys(t, [[0, 0], [0.35, -0.45], [0.65, -0.15], [1, -0.08]]);
-          if (t < 0.5) {
-            bx = lerp(1040, 435, t / 0.5);
-            by = groundY - 22;
-          } else {
-            bx = 435;
-            by = groundY - 22;
-            impactPulse = Math.max(0, 1 - (t - 0.5) * 6);
-          }
-        } else {
-          // trap_thigh
-          kickHip = evalKeys(t, [[0, -0.25], [0.35, -1.42], [0.5, -1.38], [0.75, -0.4], [1, -0.05]]);
-          kickKnee = evalKeys(t, [[0, 0.3], [0.35, 1.42], [0.55, 1.15], [1, 0.15]]);
-          if (t < 0.5) {
-            const u = t / 0.5;
-            bx = lerp(1040, 435, u);
-            by = groundY - 140 - Math.sin(u * Math.PI) * 185;
-          } else if (t < 0.78) {
-            const u = (t - 0.5) / 0.28;
-            bx = lerp(435, 445, u);
-            by = lerp(groundY - 132, groundY - 22, u * u);
-            impactPulse = Math.max(0, 1 - u * 3);
-          } else {
-            bx = 445;
-            by = groundY - 22;
-          }
-        }
-
-        if (isPlayingRef.current && t >= 0.49 && t <= 0.56 && lastAudioTriggerRef.current !== 2) {
-          lastAudioTriggerRef.current = 2;
-          soccerAudio.playTrapCushion();
-        } else if (t < 0.4) {
-          lastAudioTriggerRef.current = -1;
-        }
+        kickHip = evalKeys(t, [[0, -0.15], [0.35, -0.45], [0.68, -0.1], [1, -0.05]]);
+        kickKnee = evalKeys(t, [[0, 0.2], [0.45, 0.4], [1, 0.14]]);
+        bx = t < 0.5 ? lerp(1040, 440, t / 0.5) : 430;
       }
 
-      // 3. Draw Trajectory Guide Line
-      ctx.save();
-      ctx.setLineDash([8, 8]);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(2, 132, 199, 0.7)';
+      // Ground shadow
+      ctx.fillStyle = 'rgba(10, 25, 14, 0.32)';
       ctx.beginPath();
-      if (isKick) {
-        ctx.moveTo(455, groundY - 22);
-        if (id === 'kick_instep') {
-          ctx.quadraticCurveTo(750, groundY - 230, 1135, groundY - 140);
-        } else {
-          ctx.lineTo(1050, groundY - 22);
-        }
-      } else if (isTrap) {
-        if (id === 'trap_thigh') {
-          ctx.moveTo(1040, groundY - 140);
-          ctx.quadraticCurveTo(740, groundY - 330, 435, groundY - 132);
-          ctx.lineTo(445, groundY - 22);
-        } else {
-          ctx.moveTo(1040, groundY - 22);
-          ctx.lineTo(425, groundY - 22);
-        }
-      } else {
-        ctx.moveTo(270, groundY - 22);
-        ctx.lineTo(985, groundY - 22);
-      }
-      ctx.stroke();
-      ctx.restore();
+      ctx.ellipse(px, groundY + 6, 48, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-      // 4. Draw Articulated 2D Coaching Athlete (Vector Silhouette + Joint Markers)
-      const hipX = px;
-      const hipY = py - 128;
-
-      const drawLimb = (
+      // Anatomical tapered segment drawer (smooth muscle contour instead of raw sticks)
+      const drawTapered = (
         x0: number,
         y0: number,
         angle: number,
         len: number,
-        width: number,
+        wTop: number,
+        wBot: number,
         color: string
       ) => {
         const x1 = x0 + Math.sin(angle) * len;
         const y1 = y0 + Math.cos(angle) * len;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = width;
-        ctx.lineCap = 'round';
+        const nx = Math.cos(angle);
+        const ny = -Math.sin(angle);
+        ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
+        ctx.moveTo(x0 - nx * wTop, y0 - ny * wTop);
+        ctx.quadraticCurveTo(
+          (x0 + x1) * 0.5 - nx * ((wTop + wBot) * 0.56),
+          (y0 + y1) * 0.5 - ny * ((wTop + wBot) * 0.56),
+          x1 - nx * wBot,
+          y1 - ny * wBot
+        );
+        ctx.arc(x1, y1, wBot, angle + Math.PI, angle, false);
+        ctx.quadraticCurveTo(
+          (x0 + x1) * 0.5 + nx * ((wTop + wBot) * 0.56),
+          (y0 + y1) * 0.5 + ny * ((wTop + wBot) * 0.56),
+          x0 + nx * wTop,
+          y0 + ny * wTop
+        );
+        ctx.closePath();
+        ctx.fill();
         return { x: x1, y: y1 };
       };
 
-      // Back (plant) leg
-      const pKneePos = drawLimb(hipX - 6, hipY, -plantHip, 64, 22, '#0f172a');
-      const pAnklePos = drawLimb(pKneePos.x, pKneePos.y, -plantHip - plantKnee, 62, 16, '#f8fafc');
-      // Plant cleat
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.roundRect(pAnklePos.x - 10, pAnklePos.y - 6, 36, 15, 6);
-      ctx.fill();
+      const hipX = px;
+      const hipY = py - 128;
 
-      // Torso & Head
+      const pKnee = drawTapered(hipX - 4, hipY, -plantHip, 64, 15, 10, '#0f172a');
+      const pAnk = drawTapered(pKnee.x, pKnee.y, -plantHip - plantKnee, 62, 10, 6.5, '#f8fafc');
+      drawTopDownCleat(ctx, pAnk.x + 8, pAnk.y + 4, -Math.PI / 2, '#111827', '#10b981');
+
       const shX = hipX + Math.sin(torsoTilt) * 86;
       const shY = hipY - Math.cos(torsoTilt) * 86;
-      ctx.strokeStyle = '#059669';
-      ctx.lineWidth = 38;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(hipX, hipY);
-      ctx.lineTo(shX, shY);
-      ctx.stroke();
+      drawTapered(shX, shY, Math.PI - torsoTilt, 86, 22, 15, '#059669');
 
-      // Jersey number 8
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 18px "Outfit", sans-serif';
-      ctx.fillText('8', shX - 6, shY + 34);
-
-      // Head
+      // Neck & sculpted head profile
       const headX = shX + Math.sin(torsoTilt) * 28;
       const headY = shY - Math.cos(torsoTilt) * 28;
-      ctx.fillStyle = '#d99b72';
+      drawTapered(shX, shY, Math.PI - torsoTilt, 20, 8, 7, '#cb8a62');
+      ctx.fillStyle = '#cb8a62';
       ctx.beginPath();
-      ctx.arc(headX, headY, 20, 0, Math.PI * 2);
+      ctx.ellipse(headX, headY, 17, 21, torsoTilt, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#1e293b';
+      ctx.fillStyle = '#181c24';
       ctx.beginPath();
-      ctx.arc(headX - 3, headY - 4, 20, Math.PI * 0.9, Math.PI * 1.95);
+      ctx.arc(headX - 3, headY - 5, 18, Math.PI * 0.85, Math.PI * 1.98);
       ctx.fill();
 
-      // Front (active) leg
-      const kKneePos = drawLimb(hipX + 6, hipY, -kickHip, 64, 23, '#1e293b');
-      const kAnklePos = drawLimb(kKneePos.x, kKneePos.y, -kickHip - kickKnee, 62, 17, '#ffffff');
+      const kKnee = drawTapered(hipX + 4, hipY, -kickHip, 64, 15.5, 10.5, '#1e293b');
+      const kAnk = drawTapered(kKnee.x, kKnee.y, -kickHip - kickKnee, 62, 10.5, 6.5, '#ffffff');
+      drawTopDownCleat(
+        ctx,
+        kAnk.x + 10,
+        kAnk.y + 4,
+        kickHip + kickKnee - Math.PI / 2,
+        '#0f172a',
+        '#10b981'
+      );
 
-      // Active cleat
-      ctx.save();
-      ctx.translate(kAnklePos.x, kAnklePos.y);
-      ctx.rotate(kickHip + kickKnee + kickAnkle);
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.roundRect(-10, -7, 40, 16, 6);
-      ctx.fill();
-      // Amber contact highlight on cleat or thigh
-      ctx.fillStyle = '#f59e0b';
-      if (technique.contactZone === 'instep') {
-        ctx.fillRect(6, -9, 20, 6);
-      } else if (technique.contactZone === 'sole') {
-        ctx.fillRect(4, 6, 22, 5);
-      } else if (technique.contactZone !== 'thigh') {
-        ctx.fillRect(4, -5, 18, 10);
-      }
-      ctx.restore();
+      const el = drawTapered(shX, shY + 6, torsoTilt - 0.35, 42, 8, 6, '#cb8a62');
+      drawTapered(el.x, el.y, torsoTilt + 0.45, 38, 6, 4.5, '#cb8a62');
 
-      if (technique.contactZone === 'thigh') {
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.moveTo((hipX + kKneePos.x) * 0.5 - 6, (hipY + kKneePos.y) * 0.5 - 8);
-        ctx.lineTo(kKneePos.x - 4, kKneePos.y - 8);
-        ctx.stroke();
-      }
-
-      // Front arm counterbalance
-      const elPos = drawLimb(shX, shY + 6, torsoTilt - 0.35, 42, 15, '#d99b72');
-      drawLimb(elPos.x, elPos.y, torsoTilt + 0.45, 38, 12, '#d99b72');
-
-      // Joint indicator dots (biomechanical markers)
-      [
-        { x: hipX, y: hipY },
-        { x: kKneePos.x, y: kKneePos.y },
-        { x: kAnklePos.x, y: kAnklePos.y }
-      ].forEach((pt) => {
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#0284c7';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      });
-
-      // 5. Draw Soccer Ball
-      ctx.save();
-      ctx.translate(bx, by);
-      ctx.rotate((bx - 450) / 22);
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(bx, by, 22, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#0f172a';
       ctx.lineWidth = 2.5;
       ctx.stroke();
-      // Pentagon patches
-      ctx.fillStyle = '#1e293b';
-      for (let k = 0; k < 4; k++) {
-        const ang = (k * Math.PI) / 2;
-        ctx.beginPath();
-        ctx.arc(Math.cos(ang) * 11, Math.sin(ang) * 11, 5.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+    };
 
-      // Contact flash ring
-      if (impactPulse > 0.05) {
-        ctx.strokeStyle = `rgba(245, 158, 11, ${impactPulse})`;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(bx, by, 26 + (1 - impactPulse) * 28, 0, Math.PI * 2);
-        ctx.stroke();
+    const drawHudFrame = (t: number) => {
+      const W = hudCanvas.width;
+      const H = hudCanvas.height;
+      const stage =
+        technique.stages.find((s) => t >= s.startT && t <= s.endT) ?? technique.stages[0];
+
+      ctx.clearRect(0, 0, W, H);
+
+      // If WebGL unavailable, render clean anatomical 2D pitch + demonstrator behind HUD
+      if (!sceneRef.current) {
+        drawFallback2DScene(t, W, H);
       }
 
-      // 6. Top-Right Picture-in-Picture (PiP): Overhead Foot-Ball Alignment View
-      const pipW = 290;
-      const pipH = 175;
-      const pipX = W - pipW - 24;
-      const pipY = 74;
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-      ctx.beginPath();
-      ctx.roundRect(pipX, pipY, pipW, pipH, 12);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText('Sudut Atas · Posisi Kaki & Bola', pipX + 14, pipY + 24);
-
-      const cx = pipX + pipW / 2 + 12;
-      const cy = pipY + pipH / 2 + 14;
-
-      // Support foot outline
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath();
-      ctx.roundRect(cx - 56, cy - 20, 22, 46, 8);
-      ctx.fill();
-      ctx.fillStyle = '#bae6fd';
-      ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText('Tumpu', cx - 64, cy + 40);
-
-      // Ball in PiP
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(cx + 8, cy, 18, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Active kicking/trapping foot angle diagram
-      ctx.save();
-      ctx.translate(cx + 26, cy + 30);
-      const footRot =
-        technique.contactZone === 'inside'
-          ? -1.25
-          : technique.contactZone === 'outside'
-          ? 0.65
-          : 0;
-      ctx.rotate(footRot);
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.roundRect(-11, -24, 22, 46, 8);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.fillStyle = '#fde68a';
-      ctx.fillText(technique.footAngleLabel, pipX + 14, pipY + pipH - 12);
-
-      // 7. Broadcast Top Banner inside video frame
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+      // Broadcast Top Banner
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
       ctx.fillRect(0, 0, W, 56);
       ctx.fillStyle = '#34d399';
       ctx.font = '600 15px "Plus Jakarta Sans", sans-serif';
@@ -601,20 +405,88 @@ export function VideoTutorialPlayer({
         34
       );
 
-      // 8. Subtitles / Coaching Narration Overlay (Measured contrast scrim)
+      // Top-Right Picture-in-Picture (PiP): Sculpted Top-Down Cleats & Ball Alignment
+      const pipW = 290;
+      const pipH = 178;
+      const pipX = W - pipW - 24;
+      const pipY = 74;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(pipX, pipY, pipW, pipH, 12);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('Sudut Atas · Posisi Kaki & Bola', pipX + 14, pipY + 24);
+
+      const cx = pipX + pipW / 2 + 12;
+      const cy = pipY + pipH / 2 + 10;
+
+      // Support foot (sculpted cleat silhouette)
+      drawTopDownCleat(ctx, cx - 46, cy + 2, 0, '#0284c7', '#38bdf8');
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText('Tumpu', cx - 64, cy + 44);
+
+      // Textured ball in PiP
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx + 8, cy, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(cx + 8, cy, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Active kicking/trapping cleat
+      const footRot =
+        technique.contactZone === 'inside'
+          ? -1.25
+          : technique.contactZone === 'outside'
+          ? 0.65
+          : 0;
+      drawTopDownCleat(ctx, cx + 26, cy + 29, footRot, '#d97706', '#fbbf24');
+
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(technique.footAngleLabel, pipX + 14, pipY + pipH - 12);
+
+      // Contact callout pill in bottom-left during impact window
+      const inContactWindow =
+        (technique.id.startsWith('kick') && t >= 0.44 && t <= 0.68) ||
+        (technique.id.startsWith('trap') && t >= 0.42 && t <= 0.68) ||
+        (technique.id.startsWith('dribble') && t >= 0.2 && t <= 0.85);
+
+      if (inContactWindow) {
+        const badgeY = showCaptionsRef.current ? H - 154 : H - 56;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.beginPath();
+        ctx.roundRect(24, badgeY, 340, 34, 8);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#fcd34d';
+        ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Perkenaan: ${technique.contactLabel}`, 38, badgeY + 22);
+      }
+
+      // Contrast-scrimmed Subtitles
       if (showCaptionsRef.current) {
-        const subGrad = ctx.createLinearGradient(0, H - 140, 0, H);
+        const subGrad = ctx.createLinearGradient(0, H - 135, 0, H);
         subGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
         subGrad.addColorStop(0.35, 'rgba(15, 23, 42, 0.78)');
         subGrad.addColorStop(1, 'rgba(15, 23, 42, 0.94)');
         ctx.fillStyle = subGrad;
-        ctx.fillRect(0, H - 140, W, 140);
+        ctx.fillRect(0, H - 135, W, 135);
 
         ctx.fillStyle = '#ffffff';
         ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
 
-        // Word-wrap narration text cleanly
         const words = stage.narrationText.split(' ');
         const lines: string[] = [];
         let line = '';
@@ -630,17 +502,80 @@ export function VideoTutorialPlayer({
         if (line) lines.push(line);
 
         lines.slice(0, 2).forEach((ln, idx) => {
-          ctx.fillText(ln, W / 2, H - 56 + idx * 30);
+          ctx.fillText(ln, W / 2, H - 54 + idx * 30);
         });
         ctx.textAlign = 'left';
       }
-
-      rafId = requestAnimationFrame(drawFrame);
     };
 
-    rafId = requestAnimationFrame(drawFrame);
-    return () => cancelAnimationFrame(rafId);
-  }, [technique, externalSeekNonce]);
+    const triggerAudio = (t: number) => {
+      if (!isPlayingRef.current) return;
+      const id = technique.id;
+      if (id.startsWith('kick')) {
+        if (t >= 0.53 && t <= 0.6 && lastAudioTriggerRef.current !== 1) {
+          lastAudioTriggerRef.current = 1;
+          soccerAudio.playKick(id === 'kick_instep' ? 1.15 : 0.9);
+        } else if (t < 0.45) {
+          lastAudioTriggerRef.current = -1;
+        }
+      } else if (id.startsWith('dribble')) {
+        const phase = clamp01((t - 0.1) / 0.82);
+        const bucket = Math.floor(phase * 5);
+        if (t > 0.15 && t < 0.88 && bucket !== lastAudioTriggerRef.current) {
+          lastAudioTriggerRef.current = bucket;
+          soccerAudio.playDribbleTap();
+        }
+      } else if (id.startsWith('trap')) {
+        if (t >= 0.49 && t <= 0.56 && lastAudioTriggerRef.current !== 2) {
+          lastAudioTriggerRef.current = 2;
+          soccerAudio.playTrapCushion();
+        } else if (t < 0.4) {
+          lastAudioTriggerRef.current = -1;
+        }
+      }
+    };
+
+    const tick = (now?: number) => {
+      if (disposed) return;
+      const current = now ?? performance.now();
+      const dt = Math.min((current - lastTime) / 1000, 0.08);
+      lastTime = current;
+
+      if (isPlayingRef.current) {
+        let nextT = progressRef.current + (dt * speedRef.current) / technique.videoDurationSec;
+        if (nextT >= 1) {
+          nextT = 0;
+          lastStageSpokenRef.current = '';
+          lastAudioTriggerRef.current = -1;
+        }
+        progressRef.current = nextT;
+        callbacksRef.current.onProgressChange(nextT);
+      }
+
+      const t = progressRef.current;
+      triggerAudio(t);
+      sceneRef.current?.updateAndRender(t);
+      drawHudFrame(t);
+
+      if (sceneRef.current?.isSoftwareGl) {
+        sceneRef.current.afterSoftwareDraw(() => tick());
+      } else {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    if (sceneRef.current?.isSoftwareGl) {
+      timerId = window.setTimeout(() => tick(), 16);
+    } else {
+      rafId = requestAnimationFrame(tick);
+    }
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, [technique, externalSeekNonce, webglFailed]);
 
   const handleScrub = (val: number) => {
     onPlayingChange(false);
@@ -656,23 +591,33 @@ export function VideoTutorialPlayer({
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-950 overflow-hidden shadow-sm">
-      {/* 16:9 HD Instructional Video Canvas */}
-      <div className="relative aspect-video w-full bg-slate-900">
+      {/* 16:9 HD Instructional Video Stage: Lifelike 3D Athlete + Frame-Locked Broadcast HUD */}
+      <div
+        onClick={() => onPlayingChange(!isPlaying)}
+        className="relative aspect-video w-full bg-slate-900 cursor-pointer select-none"
+      >
+        <div
+          ref={webglHostRef}
+          className="absolute inset-0 w-full h-full"
+          aria-hidden="true"
+        />
         <canvas
-          ref={canvasRef}
+          ref={hudCanvasRef}
           width={1280}
           height={720}
-          onClick={() => onPlayingChange(!isPlaying)}
-          className="w-full h-full object-contain cursor-pointer"
+          className="relative z-10 w-full h-full object-contain pointer-events-none"
         />
 
         {/* Center Play Overlay when Paused */}
         {!isPlaying && (
           <button
             type="button"
-            onClick={() => onPlayingChange(true)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlayingChange(true);
+            }}
             aria-label="Putar video tutorial"
-            className="absolute inset-0 flex items-center justify-center bg-slate-950/35 hover:bg-slate-950/25 transition-colors cursor-pointer"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/30 hover:bg-slate-950/20 transition-colors cursor-pointer"
           >
             <span className="flex items-center justify-center w-16 h-16 rounded-full bg-emerald-600 text-white shadow-lg">
               <Play className="w-7 h-7 ml-1" />
@@ -770,15 +715,28 @@ export function VideoTutorialPlayer({
 
             <button
               type="button"
-              onClick={() => setVoiceNarration((v) => !v)}
+              onClick={() => {
+                setVoiceError(null);
+                if (!voiceNarration) {
+                  lastStageSpokenRef.current = '';
+                } else {
+                  coachVoice.stop();
+                }
+                setVoiceNarration((v) => !v);
+              }}
+              title="Putar narasi suara pelatih laki-laki dewasa"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 voiceNarration
                   ? 'bg-emerald-600/20 border-emerald-500/60 text-emerald-300'
                   : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
               }`}
             >
-              <Speech className="w-3.5 h-3.5" />
-              <span>Narasi Suara</span>
+              {voiceLoading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Speech className="w-3.5 h-3.5" />
+              )}
+              <span>Suara Pelatih</span>
             </button>
 
             <button
@@ -805,6 +763,12 @@ export function VideoTutorialPlayer({
             </button>
           </div>
         </div>
+
+        {voiceError && (
+          <p className="mt-2 text-[11px] text-amber-300 bg-amber-950/50 border border-amber-700/40 rounded-md px-2.5 py-1.5">
+            {voiceError}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -3,109 +3,149 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Box,
+  Calculator,
   Check,
   CheckSquare,
-  Film,
-  Square
+  Cog,
+  Cpu,
+  FlaskConical,
+  Loader2,
+  Square,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import {
+  STEM_PILLARS,
   TECHNIQUES,
   type ModuleKey,
   type TechniqueCategory,
   type TechniqueId
 } from '../data/curriculum';
+import { coachVoice } from '../utils/coachVoice';
 import { ThreeViewport } from './ThreeViewport';
 import { VideoTutorialPlayer } from './VideoTutorialPlayer';
 
-interface ModuleWorkspaceProps {
-  category: TechniqueCategory;
+const STEM_STYLE = {
+  science: {
+    Icon: FlaskConical,
+    accent: 'text-sky-700',
+    badge: 'bg-sky-600 text-white'
+  },
+  technology: {
+    Icon: Cpu,
+    accent: 'text-emerald-700',
+    badge: 'bg-emerald-600 text-white'
+  },
+  engineering: {
+    Icon: Cog,
+    accent: 'text-amber-700',
+    badge: 'bg-amber-600 text-white'
+  },
+  mathematics: {
+    Icon: Calculator,
+    accent: 'text-violet-700',
+    badge: 'bg-violet-600 text-white'
+  }
+} as const;
+
+interface InteractiveLabViewProps {
+  mode: '3d' | 'video';
+  selectedTechId: TechniqueId;
+  onSelectTechId: (id: TechniqueId) => void;
   completedTechniques: Record<string, boolean>;
   checklistState: Record<string, boolean[]>;
   onToggleChecklistItem: (techId: TechniqueId, index: number, total: number) => void;
   onNavigateModule: (mod: ModuleKey) => void;
 }
 
-type StageMediaMode = '3d' | 'video';
+const CATEGORIES: Array<{ key: TechniqueCategory; num: string; label: string }> = [
+  { key: 'menendang', num: '01', label: 'Menendang' },
+  { key: 'menggiring', num: '02', label: 'Menggiring' },
+  { key: 'menghentikan', num: '03', label: 'Menghentikan' }
+];
 
-const CATEGORY_META: Record<
-  TechniqueCategory,
-  {
-    stepLabel: string;
-    heading: string;
-    lead: string;
-    prevModule: ModuleKey;
-    prevLabel: string;
-    nextModule: ModuleKey;
-    nextLabel: string;
-  }
-> = {
-  menendang: {
-    stepLabel: 'Tahap 1 · Teknik Dasar',
-    heading: 'Menendang Bola (Passing & Shooting)',
-    lead: 'Pelajari posisi kaki tumpu, sudut pergelangan kaki, dan ayunan follow-through untuk menghasilkan umpan akurat maupun tembakan bertenaga.',
-    prevModule: 'pengantar',
-    prevLabel: 'Pengantar',
-    nextModule: 'menggiring',
-    nextLabel: 'Lanjut: Menggiring Bola'
-  },
-  menggiring: {
-    stepLabel: 'Tahap 2 · Teknik Dasar',
-    heading: 'Menggiring Bola (Dribbling)',
-    lead: 'Kendalikan jarak sentuhan bola agar tetap dalam jangkauan satu langkah kaki sambil membaca arah rintangan di lapangan.',
-    prevModule: 'menendang',
-    prevLabel: 'Menendang Bola',
-    nextModule: 'menghentikan',
-    nextLabel: 'Lanjut: Menghentikan Bola'
-  },
-  menghentikan: {
-    stepLabel: 'Tahap 3 · Teknik Dasar',
-    heading: 'Menghentikan Bola (Controlling)',
-    lead: 'Serap energi pantulan bola datar maupun lambung dengan gerakan meredam (cushioning) agar bola berhenti tenang di ruang kontrol.',
-    prevModule: 'menggiring',
-    prevLabel: 'Menggiring Bola',
-    nextModule: 'evaluasi',
-    nextLabel: 'Lanjut: Kuis Evaluasi'
-  }
-};
-
-export function ModuleWorkspace({
-  category,
+export function InteractiveLabView({
+  mode,
+  selectedTechId,
+  onSelectTechId,
   completedTechniques,
   checklistState,
   onToggleChecklistItem,
   onNavigateModule
-}: ModuleWorkspaceProps) {
+}: InteractiveLabViewProps) {
+  const technique =
+    TECHNIQUES.find((t) => t.id === selectedTechId) ?? TECHNIQUES[0];
+  const activeCategory = technique.category;
+
   const categoryTechniques = useMemo(
-    () => TECHNIQUES.filter((t) => t.category === category),
-    [category]
+    () => TECHNIQUES.filter((t) => t.category === activeCategory),
+    [activeCategory]
   );
 
-  const [selectedId, setSelectedId] = useState<TechniqueId>(categoryTechniques[0].id);
-  const [mediaMode, setMediaMode] = useState<StageMediaMode>('3d');
   const [progress, setProgress] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [seekNonce, setSeekNonce] = useState(0);
   const [isExpanded3D, setIsExpanded3D] = useState(false);
+  const [speakingStageKey, setSpeakingStageKey] = useState<string | null>(null);
+  const [loadingStageKey, setLoadingStageKey] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
-  // Reset selected variation when switching main category
   useEffect(() => {
-    setSelectedId(categoryTechniques[0].id);
-    setProgress(0);
-    setIsPlaying(true);
-    setIsExpanded3D(false);
-  }, [category, categoryTechniques]);
+    coachVoice.stop();
+    setSpeakingStageKey(null);
+    setLoadingStageKey(null);
+    setVoiceError(null);
+  }, [technique.id, mode]);
 
-  const technique =
-    categoryTechniques.find((t) => t.id === selectedId) ?? categoryTechniques[0];
-  const meta = CATEGORY_META[category];
+  useEffect(() => {
+    return () => {
+      coachVoice.stop();
+    };
+  }, []);
+
+  const handleToggleStageVoice = (stageId: string, script: string) => {
+    const key = `${technique.id}:${stageId}`;
+    if (speakingStageKey === key || loadingStageKey === key) {
+      coachVoice.stop();
+      setSpeakingStageKey(null);
+      setLoadingStageKey(null);
+      return;
+    }
+    setVoiceError(null);
+    void coachVoice.speak(script, {
+      onLoading: () => setLoadingStageKey(key),
+      onStart: () => {
+        setLoadingStageKey(null);
+        setSpeakingStageKey(key);
+      },
+      onEnd: () => {
+        setLoadingStageKey(null);
+        setSpeakingStageKey(null);
+      },
+      onError: (msg) => {
+        setLoadingStageKey(null);
+        setSpeakingStageKey(null);
+        setVoiceError(msg);
+      }
+    });
+  };
 
   const activeStage =
     technique.stages.find((s) => progress >= s.startT && progress <= s.endT) ??
     technique.stages[0];
 
+  const handleCategoryChange = (cat: TechniqueCategory) => {
+    const first = TECHNIQUES.find((t) => t.category === cat);
+    if (first) {
+      onSelectTechId(first.id);
+      setProgress(0);
+      setIsPlaying(true);
+      setSeekNonce((n) => n + 1);
+    }
+  };
+
   const handleSelectTechnique = (id: TechniqueId) => {
-    setSelectedId(id);
+    onSelectTechId(id);
     setProgress(0);
     setIsPlaying(true);
     setSeekNonce((n) => n + 1);
@@ -123,55 +163,53 @@ export function ModuleWorkspace({
 
   return (
     <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
-      {/* Module Header & Controls Strip */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-slate-200">
+      {/* Header & Category Selector */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
         <div className="max-w-2xl">
           <div className="flex items-center gap-2 text-xs font-medium text-emerald-700">
-            <span>{meta.stepLabel}</span>
+            <span>
+              {mode === '3d'
+                ? 'Menu 04 · Simulasi Animasi 3D'
+                : 'Menu 05 · Video Pembelajaran'}
+            </span>
             <span aria-hidden="true">·</span>
-            <span className="text-slate-500">PJOK Kelas 8</span>
+            <span className="text-slate-500">PJOK Kelas 8 Sepakbola</span>
           </div>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            {meta.heading}
+            {mode === '3d'
+              ? 'Laboratorium Gerak 3D Teknik Sepakbola'
+              : 'Video Tutorial Gerakan Terstruktur'}
           </h1>
           <p className="mt-1.5 text-sm sm:text-[15px] text-slate-600 leading-relaxed">
-            {meta.lead}
+            {mode === '3d'
+              ? 'Putar sudut kamera 360°, ubah kecepatan gerakan, dan klik tahapan di sebelah kanan untuk memeriksa detail posisi kaki.'
+              : 'Tonton peragaan video gerakan dari sudut samping dan atas lengkap dengan penanda fase serta narasi suara pelatih.'}
           </p>
         </div>
 
-        {/* Media Mode Switcher (3D Interactive vs Video Tutorial) */}
-        <div className="flex items-center gap-1 p-1 bg-slate-200/75 rounded-lg self-start lg:self-auto shrink-0">
-          <button
-            type="button"
-            onClick={() => setMediaMode('3d')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              mediaMode === '3d'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Box className="w-4 h-4 text-emerald-600" />
-            <span>Simulasi 3D</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMediaMode('video');
-              setIsExpanded3D(false);
-            }}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              mediaMode === 'video'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Film className="w-4 h-4 text-sky-600" />
-            <span>Video Tutorial</span>
-          </button>
+        {/* Category Segmented Switch */}
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/75 rounded-lg self-start lg:self-auto shrink-0">
+          {CATEGORIES.map((cat) => {
+            const active = cat.key === activeCategory;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => handleCategoryChange(cat.key)}
+                className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {cat.num}. {cat.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Sub-technique variation selector bar */}
+      {/* Sub-technique Variation Bar */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {categoryTechniques.map((tech, idx) => {
@@ -193,7 +231,6 @@ export function ModuleWorkspace({
                 {done && (
                   <Check
                     className={`w-3.5 h-3.5 ${active ? 'text-emerald-400' : 'text-emerald-600'}`}
-                    aria-label="Selesai dipelajari"
                   />
                 )}
               </button>
@@ -202,23 +239,25 @@ export function ModuleWorkspace({
         </div>
 
         <p className="text-xs text-slate-500">
-          {mediaMode === '3d'
-            ? 'Seret layar untuk memutar sudut kamera 3D · Gulir untuk zoom'
-            : 'Klik penanda tahap di bawah video untuk melompat ke fase gerakan'}
+          {mode === '3d'
+            ? 'Seret layar untuk memutar kamera 3D · Gulir untuk zoom'
+            : 'Klik penanda bab di bawah video untuk melompat ke fase gerakan'}
         </p>
       </div>
 
-      {/* Two-Zone Sandbox Layout: Left Visual Stage (62-65%) + Right Concept & Stage Deck (35-38%) */}
+      {/* Two-Zone Sandbox Layout */}
       <div
         className={`mt-5 grid gap-6 items-start ${
-          isExpanded3D && mediaMode === '3d'
-            ? 'grid-cols-1'
-            : 'grid-cols-1 lg:grid-cols-12'
+          isExpanded3D && mode === '3d' ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'
         }`}
       >
-        {/* Left / Primary Interactive Stage */}
-        <div className={isExpanded3D && mediaMode === '3d' ? 'col-span-1' : 'lg:col-span-7 xl:col-span-8'}>
-          {mediaMode === '3d' ? (
+        {/* Left Stage */}
+        <div
+          className={
+            isExpanded3D && mode === '3d' ? 'col-span-1' : 'lg:col-span-7 xl:col-span-8'
+          }
+        >
+          {mode === '3d' ? (
             <ThreeViewport
               technique={technique}
               progress={progress}
@@ -240,7 +279,7 @@ export function ModuleWorkspace({
             />
           )}
 
-          {/* Biomechanical Specs Bar directly beneath Stage */}
+          {/* Biomechanical Specs Bar */}
           <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-lg bg-white border border-slate-200 p-3.5">
               <p className="text-[11px] font-medium text-slate-500">Titik Perkenaan</p>
@@ -267,17 +306,58 @@ export function ModuleWorkspace({
               </p>
             </div>
           </div>
+
+          {/* Synchronized STEM Breakdown */}
+          <div className="mt-4 rounded-xl bg-white border border-slate-200 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <h3 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                Fokus STEM Gerakan ({technique.shortTitle})
+              </h3>
+              <span className="text-[11px] font-medium text-slate-500">
+                Sains · Teknologi · Engineering · Matematika
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {STEM_PILLARS.map((pillar) => {
+                const style = STEM_STYLE[pillar.key];
+                const Icon = style.Icon;
+                return (
+                  <div
+                    key={pillar.key}
+                    className="rounded-lg bg-slate-50/70 border border-slate-200/80 p-3 space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-flex items-center justify-center w-5 h-5 rounded font-display text-[11px] font-bold ${style.badge}`}
+                        >
+                          {pillar.letter}
+                        </span>
+                        <span className={`text-xs font-bold ${style.accent}`}>
+                          {pillar.title}
+                        </span>
+                      </div>
+                      <Icon className={`w-3.5 h-3.5 ${style.accent} shrink-0`} />
+                    </div>
+                    <p className="text-xs text-slate-700 leading-relaxed">
+                      {technique.stemAnalysis[pillar.key]}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {/* Right / Concept, 3-Stage Stepper & LKPD Checklist Deck */}
+        {/* Right Synchronized Stage Stepper & LKPD Deck */}
         <div
           className={
-            isExpanded3D && mediaMode === '3d'
+            isExpanded3D && mode === '3d'
               ? 'col-span-1 grid grid-cols-1 lg:grid-cols-2 gap-6'
               : 'lg:col-span-5 xl:col-span-4 space-y-5'
           }
         >
-          {/* Structured 3-Stage Biomechanical Breakdown */}
           <div className="rounded-xl bg-white border border-slate-200 p-5">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
@@ -285,7 +365,7 @@ export function ModuleWorkspace({
                   Tahapan Gerakan
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Klik tahap untuk memeriksa pose pada simulasi
+                  Klik tahap untuk melompat ke pose pada layar
                 </p>
               </div>
               <span className="font-mono-tabular text-xs font-medium text-emerald-700">
@@ -325,12 +405,51 @@ export function ModuleWorkspace({
                         </span>
                       </div>
                       <span className="text-[11px] font-medium text-emerald-700 shrink-0">
-                        {isActive ? 'Sedang Aktif' : 'Lihat Pose'}
+                        {isActive ? 'Aktif' : 'Lihat Pose'}
                       </span>
                     </button>
 
                     {isActive && (
                       <div className="px-3.5 pb-3.5 pt-1 border-t border-emerald-200/70 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 pt-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleToggleStageVoice(
+                                stage.id,
+                                `${stage.narrationText} ${stage.summary}`
+                              )
+                            }
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                              speakingStageKey === `${technique.id}:${stage.id}` ||
+                              loadingStageKey === `${technique.id}:${stage.id}`
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'bg-white border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+                            }`}
+                          >
+                            {loadingStageKey === `${technique.id}:${stage.id}` ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : speakingStageKey === `${technique.id}:${stage.id}` ? (
+                              <VolumeX className="w-3.5 h-3.5" />
+                            ) : (
+                              <Volume2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>
+                              {loadingStageKey === `${technique.id}:${stage.id}`
+                                ? 'Memuat Suara Pelatih...'
+                                : speakingStageKey === `${technique.id}:${stage.id}`
+                                ? 'Hentikan Penjelasan'
+                                : 'Dengarkan Penjelasan Pelatih'}
+                            </span>
+                          </button>
+                        </div>
+
+                        {voiceError && (
+                          <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded px-2.5 py-1.5">
+                            {voiceError}
+                          </p>
+                        )}
+
                         <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed">
                           {stage.summary}
                         </p>
@@ -364,12 +483,11 @@ export function ModuleWorkspace({
             </div>
           </div>
 
-          {/* LKPD Self-Check Practice Checklist */}
           <div className="rounded-xl bg-white border border-slate-200 p-5">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <h2 className="font-display text-base font-semibold text-slate-900">
-                  Lembar Pengamatan Praktik (LKPD)
+                  Lembar Pengamatan (LKPD)
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Tandai indikator yang sudah kamu kuasai
@@ -410,23 +528,25 @@ export function ModuleWorkspace({
         </div>
       </div>
 
-      {/* Bottom Sequential Stage Navigation */}
+      {/* Sequential Navigation Footer */}
       <div className="mt-8 pt-5 border-t border-slate-200 flex items-center justify-between gap-4">
         <button
           type="button"
-          onClick={() => onNavigateModule(meta.prevModule)}
+          onClick={() => onNavigateModule(mode === '3d' ? 'materi' : 'animasi3d')}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>{meta.prevLabel}</span>
+          <span>{mode === '3d' ? 'Kembali ke Materi' : 'Kembali ke Animasi 3D'}</span>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigateModule(meta.nextModule)}
+          onClick={() => onNavigateModule(mode === '3d' ? 'video' : 'evaluasi')}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <span>{meta.nextLabel}</span>
+          <span>
+            {mode === '3d' ? 'Lanjut: Video Pembelajaran' : 'Lanjut: Evaluasi'}
+          </span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

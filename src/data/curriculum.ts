@@ -1,4 +1,10 @@
-export type ModuleKey = 'pengantar' | 'menendang' | 'menggiring' | 'menghentikan' | 'evaluasi';
+export type ModuleKey =
+  | 'beranda'
+  | 'tujuan'
+  | 'materi'
+  | 'animasi3d'
+  | 'video'
+  | 'evaluasi';
 
 export type TechniqueCategory = 'menendang' | 'menggiring' | 'menghentikan';
 
@@ -28,6 +34,13 @@ export interface TechniqueStage {
   narrationText: string;
 }
 
+export interface StemAnalysis {
+  science: string;
+  technology: string;
+  engineering: string;
+  mathematics: string;
+}
+
 export interface TechniqueSpec {
   id: TechniqueId;
   category: TechniqueCategory;
@@ -41,23 +54,41 @@ export interface TechniqueSpec {
   ballTrajectoryLabel: string;
   posterImage: string;
   goal: string;
+  stemAnalysis: StemAnalysis;
   stages: TechniqueStage[];
   checklist: string[];
   videoDurationSec: number;
 }
 
+export type TacticalDiagramZone =
+  | 'passing_lane'
+  | 'penalty_box'
+  | 'wing_curve'
+  | 'slalom_mid'
+  | 'counter_sprint'
+  | 'shield_dribble'
+  | 'cushion_trap'
+  | 'sole_lock'
+  | 'aerial_thigh'
+  | 'transition';
+
 export interface QuizQuestion {
   id: number;
-  category: string;
+  category: 'Menendang Bola' | 'Menggiring Bola' | 'Menghentikan Bola' | 'Kombinasi Gerak';
+  themeTitle: string;
+  cognitiveLevel: string;
+  tacticalZone: TacticalDiagramZone;
+  scenario: string;
   question: string;
   options: string[];
   correctIndex: number;
   explanation: string;
 }
 
-export const HERO_PITCH_IMAGE = '/src/assets/images/hero_sepakbola_pitch_1795917195782.jpg';
-export const POSTER_PASSING_IMAGE = '/src/assets/images/poster_passing_technique_1795917196480.jpg';
-export const POSTER_DRIBBLING_IMAGE = '/src/assets/images/poster_dribbling_cones_1795917195708.jpg';
+export const HERO_PITCH_IMAGE = '/src/assets/images/real_hero_stadium_ball_1795923080125.jpg';
+export const POSTER_PASSING_IMAGE = '/src/assets/images/real_menendang_bola_1795923080108.jpg';
+export const POSTER_DRIBBLING_IMAGE = '/src/assets/images/real_menggiring_bola_1795923082015.jpg';
+export const POSTER_TRAPPING_IMAGE = '/src/assets/images/real_menghentikan_bola_1795923081190.jpg';
 
 export const LEARNING_OBJECTIVES = [
   {
@@ -101,6 +132,52 @@ export const WARMUP_STEPS = [
   }
 ];
 
+export const STEM_PILLARS: Array<{
+  key: 'science' | 'technology' | 'engineering' | 'mathematics';
+  letter: string;
+  title: string;
+  english: string;
+  summary: string;
+  soccerFocus: string;
+}> = [
+  {
+    key: 'science',
+    letter: 'S',
+    title: 'Sains (Ilmu Gerak & Fisika)',
+    english: 'Science',
+    summary:
+      'Mempelajari biomekanika otot tungkai, pusat gravitasi tubuh, hukum kekekalan momentum, impuls peredaman bola, serta efek putaran udara (Efek Magnus).',
+    soccerFocus: 'Keseimbangan tubuh & transfer energi kinetik ke bola'
+  },
+  {
+    key: 'technology',
+    letter: 'T',
+    title: 'Teknologi (Simulasi & Analisis)',
+    english: 'Technology',
+    summary:
+      'Memanfaatkan animasi 3D interaktif 360°, pemutar video gerak lambat (slow-motion), penanda titik singgung bola, serta konstruksi bola 32-panel dan pul sepatu.',
+    soccerFocus: 'Visualisasi kamera multi-sudut & kontrol tempo 0.25x–1.5x'
+  },
+  {
+    key: 'engineering',
+    letter: 'E',
+    title: 'Engineering (Rekayasa Gerak)',
+    english: 'Engineering',
+    summary:
+      'Merancang posisi kaki tumpu-kaki ayun sebagai sistem tuas pengungkit efisien, lintasan slalom rintangan, dan alur transisi kontrol-giring-umpan.',
+    soccerFocus: 'Efisiensi rangkaian gerak & keamanan sendi engkel/lutut'
+  },
+  {
+    key: 'mathematics',
+    letter: 'M',
+    title: 'Matematika (Sudut & Pengukuran)',
+    english: 'Mathematics',
+    summary:
+      'Mengukur sudut putar engkel (90°, 35°–45°, 30°), jarak kaki tumpu (10–15 cm), radius kendali bola (30–50 cm), serta kurva parabola tendangan.',
+    soccerFocus: 'Presisi sudut perkenaan, jarak tumpuan, dan lintasan bola'
+  }
+];
+
 export const TECHNIQUES: TechniqueSpec[] = [
   // =========================================================
   // 1. MENENDANG BOLA
@@ -118,6 +195,16 @@ export const TECHNIQUES: TechniqueSpec[] = [
     ballTrajectoryLabel: 'Datar menyusur rumput',
     posterImage: POSTER_PASSING_IMAGE,
     goal: 'Menghasilkan operan (passing) akurat ke rekan satu tim karena bidang perkenaan kaki yang lebar dan stabil.',
+    stemAnalysis: {
+      science:
+        'Hukum II Newton & Impuls: Gaya dorong tepat melalui pusat massa bola meminimalkan putaran liar sehingga gesekan rumput teratasi secara lurus dan datar.',
+      technology:
+        'Gunakan kamera 3D "Fokus Kaki" dan kecepatan 0.5x untuk mengamati engkel terkunci serta garis arah gaya dorong tepat di titik tengah belakang bola.',
+      engineering:
+        'Tungkai bekerja seperti lengan tuas stabil dengan kaki tumpu sebagai poros penyangga agar bidang lengkung dalam sepatu membentuk papan pantul yang rata.',
+      mathematics:
+        'Sudut putar kaki tendang 90° keluar, jarak kaki tumpu 10–15 cm di samping bola, dan arah vektor gaya 0° sejajar garis target.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -188,6 +275,16 @@ export const TECHNIQUES: TechniqueSpec[] = [
     ballTrajectoryLabel: 'Cepat mendatar atau melambung bertenaga',
     posterImage: POSTER_PASSING_IMAGE,
     goal: 'Menghasilkan tenaga maksimal dan kecepatan bola tinggi untuk tembakan ke arah gawang atau umpan lambung jauh.',
+    stemAnalysis: {
+      science:
+        'Transfer Momentum & Elastisitas: Pecutan sendi pinggul-lutut mengubah energi potensial otot paha menjadi energi kinetik maksimal dan kompresi sesaat pada kulit bola.',
+      technology:
+        'Material bagian atas sepatu (vamp) yang rapat dengan tali sepatu rata mendistribusikan tekanan tumbukan sekaligus meminimalkan getaran pada engkel.',
+      engineering:
+        'Rantai kinematik berurutan (putaran pinggul → ayunan paha → lecutan betis) merangkai kecepatan sudut terbesar tepat pada momen kontak bola.',
+      mathematics:
+        'Awalan langkah serong ±30° terhadap bola, jarak tumpuan 15 cm, dan titik kontak sedikit di bawah ekuator bola membentuk lintasan parabola ke gawang.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -258,6 +355,16 @@ export const TECHNIQUES: TechniqueSpec[] = [
     ballTrajectoryLabel: 'Melengkung keluar (spin)',
     posterImage: POSTER_PASSING_IMAGE,
     goal: 'Mengirim umpan cepat ke sisi luar tanpa mengubah arah hadap badan secara penuh serta menghasilkan efek bola melengkung.',
+    stemAnalysis: {
+      science:
+        'Efek Magnus dalam Fluida Udara: Sentuhan di sisi samping bola menciptakan putaran sumbu vertikal (spin) yang memicu perbedaan tekanan udara sehingga lintasan berbelok.',
+      technology:
+        'Simulasi panah vektor gaya 3D memperlihatkan pergeseran titik singgung dari pusat bola ke sisi lateral agar siswa memahami penyebab lengkungan.',
+      engineering:
+        'Posisi kaki tumpu digeser lebih lebar untuk mencegah tabrakan antartungkai dan membuka ruang ayunan menyilang dengan inversi engkel yang aman.',
+      mathematics:
+        'Pergelangan kaki diputar masuk 35°–45°, jarak tumpuan 15–20 cm, dan gaya diberikan eksentris (±5 cm dari garis tengah bola) membentuk kurva lengkung.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -332,6 +439,16 @@ export const TECHNIQUES: TechniqueSpec[] = [
     ballTrajectoryLabel: 'Zig-zag terkontrol dekat kaki',
     posterImage: POSTER_DRIBBLING_IMAGE,
     goal: 'Membawa bola tetap dalam jangkauan tubuh (maksimal satu langkah) sambil berkelok melewati rintangan atau lawan.',
+    stemAnalysis: {
+      science:
+        'Pusat Gravitasi & Keseimbangan Dinamis: Lutut yang ditekuk menurunkan titik pusat massa tubuh sehingga perubahan arah mendadak tetap stabil tanpa terpeleset.',
+      technology:
+        'Lintasan kun (cone) slalom pada simulasi 3D dan video membantu memantau ritme langkah pendek serta sudut putar engkel secara real-time.',
+      engineering:
+        'Rancangan langkah pendek berirama kanan-kiri mengatur gaya dorong kecil berulang agar inersia bola mudah dikendalikan di ruang sempit.',
+      mathematics:
+        'Jarak kontrol bola dijaga konstan 30–50 cm di depan kaki dengan sudut bukaan engkel 45° saat membelokkan arah lintasan zig-zag.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -402,6 +519,16 @@ export const TECHNIQUES: TechniqueSpec[] = [
     ballTrajectoryLabel: 'Lurus cepat sejajar jalur lari',
     posterImage: POSTER_DRIBBLING_IMAGE,
     goal: 'Memindahkan bola secepat mungkin menuju area terbuka dengan ritme lari yang alami dan efisien.',
+    stemAnalysis: {
+      science:
+        'Kinematika Gerak Lurus & Gesekan: Dorongan searah gerak lari memanfaatkan momentum langkah dan mengurangi hambatan putar bola di atas rumput.',
+      technology:
+        'Sol sepatu berpul (studs) memberikan traksi cengkeraman ke tanah saat fase akselerasi sprint agar energi dorong kaki tidak hilang karena selip.',
+      engineering:
+        'Sinkronisasi ayunan lengan ±90° berlawanan dengan ayunan tungkai menjaga torsi tubuh seimbang selama dorongan ritmis setiap 2–3 langkah.',
+      mathematics:
+        'Rasio perbandingan kecepatan lari pemain dan kecepatan gulir bola dijaga seimbang (v_bola ≈ v_lari) dalam jarak aman 0,5–1 meter ke depan.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -472,6 +599,16 @@ export const TECHNIQUES: TechniqueSpec[] = [
     ballTrajectoryLabel: 'Membelok tajam atau slalom melewati kun',
     posterImage: POSTER_DRIBBLING_IMAGE,
     goal: 'Mengubah arah lari dengan cepat ke sisi luar sekaligus menempatkan tubuh sebagai pelindung antara lawan dan bola.',
+    stemAnalysis: {
+      science:
+        'Gaya Sentripetal Saat Berbelok: Memiringkan bahu ke dalam sudut belokan menyeimbangkan gaya dorong lateral ketika bola didorong ke arah luar.',
+      technology:
+        'Visualisasi PiP sudut atas pada Video Pembelajaran menampilkan posisi kaki tumpu sebagai perisai ruang antara bek dan lintasan bola.',
+      engineering:
+        'Tubuh dirancang sebagai penghalang mekanis antara lawan dan bola sementara sisi luar sepatu langsung mengalihkan vektor arah bola keluar.',
+      mathematics:
+        'Sudut perubahan arah gerak 30°–45° ke sisi luar dengan jarak langkah rendah agar jari-jari lengkung belokan tetap kecil dan cepat.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -544,8 +681,18 @@ export const TECHNIQUES: TechniqueSpec[] = [
     footAngleLabel: '90° terbuka keluar dengan engkel rileks',
     supportFootDistance: 'Menapak mantap sejajar arah datang bola',
     ballTrajectoryLabel: 'Datar datang lalu berhenti tepat di depan kaki',
-    posterImage: POSTER_PASSING_IMAGE,
+    posterImage: POSTER_TRAPPING_IMAGE,
     goal: 'Meredam kecepatan bola yang bergulir di tanah agar berhenti sempurna di ruang kontrol dan tidak memantul jauh.',
+    stemAnalysis: {
+      science:
+        'Konsep Fisika Impuls (I = F × Δt): Menarik kaki ke belakang memperpanjang waktu kontak (Δt) sehingga gaya tumbukan (F) mengecil drastis dan bola tidak memantul.',
+      technology:
+        'Pengamatan gerak lambat 0.25x pada Animasi 3D menunjukkan momen relaksasi otot engkel serta gerakan mundur ±10 cm tepat saat bola menyentuh sepatu.',
+      engineering:
+        'Fungsi peredam kejut (shock absorber): engkel rileks + tarikan tungkai bekerja menyerupai pegas lunak untuk menghabiskan energi kinetik bola.',
+      mathematics:
+        'Sudut penerima 90° terbuka keluar, elevasi sepatu ±5 cm di atas rumput, menghasilkan jarak henti akhir 30–50 cm tepat di depan tubuh.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -614,8 +761,18 @@ export const TECHNIQUES: TechniqueSpec[] = [
     footAngleLabel: 'Tumit rendah, ujung sepatu terangkat 25°–35°',
     supportFootDistance: 'Kaki tumpu kokoh di samping jalur bola',
     ballTrajectoryLabel: 'Datar masuk ke celah bawah telapak kaki',
-    posterImage: POSTER_PASSING_IMAGE,
+    posterImage: POSTER_TRAPPING_IMAGE,
     goal: 'Menghentikan bola secara instan tepat di titik berdiri, efektif untuk mengontrol bola cepat di ruang sempit.',
+    stemAnalysis: {
+      science:
+        'Gaya Gesek & Penjepitan Mekanis: Bola terjepit di antara permukaan telapak sepatu bagian depan dan rumput sehingga energi rotasinya terhenti seketika.',
+      technology:
+        'Pola pul (studs) dan tekstur outsole pada bagian depan sepatu meningkatkan koefisien gesek terhadap panel kulit bola agar bola tidak tergelincir.',
+      engineering:
+        'Konstruksi segitiga pengunci antara rumput, lengkung telapak kaki depan, dan engkel menjaga pusat beban tubuh tetap aman di kaki tumpu.',
+      mathematics:
+        'Sudut kemiringan telapak kaki terhadap tanah 25°–35° (tumit lebih rendah daripada ujung sepatu) cukup pas menahan diameter bola ±22 cm.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -684,8 +841,18 @@ export const TECHNIQUES: TechniqueSpec[] = [
     footAngleLabel: 'Paha diangkat horizontal (±90° terhadap badan)',
     supportFootDistance: 'Kaki tumpu seimbang dengan lutut lentur',
     ballTrajectoryLabel: 'Melambung datang lalu jatuh lembut ke rumput',
-    posterImage: POSTER_DRIBBLING_IMAGE,
+    posterImage: POSTER_TRAPPING_IMAGE,
     goal: 'Menguasai bola yang melambung setinggi pinggang atau dada rendah dan menjatuhkannya tepat di depan kaki.',
+    stemAnalysis: {
+      science:
+        'Redaman Gravitasi & Otot Empuk: Permukaan otot kuadrisep paha bersifat elastis lunak, dan penurunan paha searah gravitasi memperpanjang waktu redaman tumbukan.',
+      technology:
+        'Lintasan lengkung parabola 3D memetakan titik jatuh bola secara presisi agar siswa mampu membaca waktu pengangkatan paha sebelum kontak.',
+      engineering:
+        'Mekanisme bantalan jatuh terkendali: paha diangkat horizontal sebagai landasan awal lalu diturunkan bertahap menuju pusat kendali di depan kaki.',
+      mathematics:
+        'Sudut angkat paha ±90° sejajar bidang datar terhadap batang tubuh agar arah pantulan normal mengarah ke bawah dan jatuh ≤1 langkah di depan kaki.'
+    },
     videoDurationSec: 12,
     stages: [
       {
@@ -749,105 +916,201 @@ export const QUIZ_QUESTIONS: QuizQuestion[] = [
   {
     id: 1,
     category: 'Menendang Bola',
-    question: 'Di manakah posisi kaki tumpu yang benar saat melakukan teknik menendang bola dengan kaki bagian dalam?',
+    themeTitle: 'Kasus 01 · Lapangan Basah Menit ke-62',
+    cognitiveLevel: 'C4 · Menganalisis',
+    tacticalZone: 'passing_lane',
+    scenario:
+      'Dalam babak semifinal Piala Antar-SMP, hujan rintik membuat rumput licin. Raka mencoba mengumpan pendek menyusur tanah kepada gelandang bertahan, tetapi bola justru berbelok keluar garis samping.',
+    question:
+      'Setelah dianalisis dari rekaman video, penyebab kegagalan umpan Raka yang paling tepat secara biomekanika adalah...',
     options: [
-      'Tepat di belakang bola berjarak 40 cm',
-      'Di samping bola berjarak 10–15 cm dengan ujung kaki mengarah ke target',
-      'Menyilang di depan lintasan bola',
-      'Sejajar jauh di sisi kanan tanpa menghadap sasaran'
+      'Pergelangan kaki tendang tidak dikunci 90° dan ujung kaki tumpu mengarah menyerong dari target',
+      'Raka menatap bola sesaat sebelum menendang sehingga kehilangan tenaga ayunan',
+      'Jarak kaki tumpu terlalu dekat (12 cm di samping bola) saat melakukan tumpuan',
+      'Bahu Raka sedikit condong ke depan ketika kaki bagian dalam menyentuh pusat bola'
     ],
-    correctIndex: 1,
-    explanation: 'Kaki tumpu harus diletakkan 10–15 cm di samping bola dengan ujung kaki mengarah lurus ke target agar ayunan kaki tendang stabil dan akurat.'
+    correctIndex: 0,
+    explanation:
+      'Pada kondisi lapangan licin, kestabilan arah umpan sangat bergantung pada kaki tumpu yang mengarah lurus ke target serta engkel kaki tendang yang terkunci kuat pada sudut 90°.'
   },
   {
     id: 2,
     category: 'Menendang Bola',
-    question: 'Jika ingin melakukan tembakan keras (shooting) ke arah gawang agar laju bola kencang, bagian kaki manakah yang paling tepat digunakan?',
+    themeTitle: 'Kasus 02 · Peluang Emas Depan Kotak Penalti',
+    cognitiveLevel: 'C5 · Mengevaluasi',
+    tacticalZone: 'penalty_box',
+    scenario:
+      'Bima mendapat bola liar 18 meter di depan gawang lawan. Dua kali sebelumnya tembakan Bima menggunakan punggung kaki selalu melambung jauh di atas mistar gawang.',
+    question:
+      'Perbaikan postur apa yang harus dilakukan Bima agar tembakan ketiganya meluncur keras dan tetap mengarah ke gawang?',
     options: [
-      'Telapak kaki bagian tumit',
-      'Sisi dalam pergelangan kaki',
-      'Punggung kaki (area tali sepatu) dengan ujung jari menunjuk ke bawah',
-      'Ujung jari kaki depan (cocor)'
+      'Menarik kaki tumpu 30 cm di belakang bola dan mengangkat dagu ke atas saat kontak',
+      'Menempatkan kaki tumpu tepat di samping bola, memosisikan lutut di atas bola, serta mencondongkan badan ke depan',
+      'Mengganti perkenaan bola dari tali sepatu ke ujung jari sepatu agar bola melaju lebih cepat',
+      'Menghentikan ayunan kaki segera setelah sepatu menyentuh bagian bawah bola'
     ],
-    correctIndex: 2,
-    explanation: 'Punggung kaki penuh menghasilkan bidang hantaman kokoh dan transfer tenaga maksimal untuk tembakan keras ke arah gawang.'
+    correctIndex: 1,
+    explanation:
+      'Bola melambung terjadi karena badan condong ke belakang. Memosisikan lutut di atas bola dan badan condong ke depan membuat perkenaan tepat di pusat bola sehingga laju tembakan keras dan terkendali.'
   },
   {
     id: 3,
     category: 'Menendang Bola',
-    question: 'Apa penyebab utama bola sering melambung tinggi tidak terkendali saat siswa menendang menggunakan punggung kaki?',
+    themeTitle: 'Kasus 03 · Umpan Terobosan Melewati Bek',
+    cognitiveLevel: 'C5 · Mengevaluasi',
+    tacticalZone: 'wing_curve',
+    scenario:
+      'Dimas menggiring bola di sisi kanan lapangan dan melihat rekannya berlari ke celah kosong di sebelah kiri bek lawan, namun bek lawan tepat menghalangi garis lurus umpan.',
+    question:
+      'Agar bola melengkung melewati sisi luar bek tanpa mengubah arah hadap badan secara mencolok, teknik dan penyesuaian apa yang paling efektif dipilih Dimas?',
     options: [
-      'Badan terlalu condong ke belakang dan kaki tumpu berada di belakang bola',
-      'Pergelangan kaki dikunci terlalu rapat',
-      'Pandangan mata tertuju ke bagian tengah bola',
-      'Melakukan gerak lanjutan ke depan setelah menendang'
+      'Menendang dengan telapak kaki bagian tumit sambil melompat ke belakang',
+      'Menempatkan kaki tumpu lebih lebar (15–20 cm), memutar engkel masuk, lalu menyentuh sisi luar-tengah bola dengan kaki bagian luar',
+      'Menendang lurus bagian tengah bawah bola dengan kaki bagian dalam sekuat tenaga',
+      'Menghentikan bola penuh lalu berbalik badan 180° sebelum mengumpan'
     ],
-    correctIndex: 0,
-    explanation: 'Posisi badan condong ke belakang menyebabkan titik perkenaan bergeser ke bagian bawah bola sehingga bola tercungkil ke atas.'
+    correctIndex: 1,
+    explanation:
+      'Kaki tumpu yang lebih lebar memberi ruang bagi kaki tendang untuk memutar engkel ke dalam dan menyapu sisi samping bola dengan kaki bagian luar sehingga tercipta lintasan melengkung.'
   },
   {
     id: 4,
     category: 'Menggiring Bola',
-    question: 'Saat menggiring bola melewati rintangan kun (slalom) di ruang sempit, teknik sentuhan mana yang memberikan kontrol paling rapat?',
+    themeTitle: 'Kasus 04 · Terjebak Pressing Dua Pemain',
+    cognitiveLevel: 'C4 · Menganalisis',
+    tacticalZone: 'slalom_mid',
+    scenario:
+      'Saat membawa bola di area tengah yang padat, Fajar terus menundukkan kepala memandangi bola dan mendorong bola dengan punggung kaki terlalu jauh ke depan.',
+    question:
+      'Dampak taktis dan teknis apa yang paling mungkin terjadi akibat dua kesalahan Fajar tersebut?',
     options: [
-      'Tendangan keras menggunakan punggung kaki',
-      'Dorongan halus dan berirama dengan kaki bagian dalam atau luar',
-      'Menginjak bola dengan telapak kaki setiap langkah',
-      'Melompat di atas bola setiap dua langkah'
+      'Bola tetap dalam jarak 30 cm dan Fajar mudah melihat posisi striker yang meminta umpan',
+      'Kecepatan lari Fajar meningkat pesat sehingga dua bek lawan tidak mampu mengejar',
+      'Bola lepas dari penguasaan satu langkah kaki dan Fajar gagal mengantisipasi ruang terbuka maupun datangnya lawan',
+      'Pergelangan kaki Fajar menjadi lebih lentur untuk berbelok mendadak'
     ],
-    correctIndex: 1,
-    explanation: 'Sentuhan halus dan berirama menggunakan kaki bagian dalam atau luar menjaga bola tetap dalam radius satu langkah sehingga mudah dibelokkan.'
+    correctIndex: 2,
+    explanation:
+      'Dorongan punggung kaki yang terlalu jauh di ruang sempit membuat bola mudah direbut, sedangkan kepala yang menunduk terus menghalangi kemampuan memindai (scanning) situasi lapangan.'
   },
   {
     id: 5,
     category: 'Menggiring Bola',
-    question: 'Mengapa pandangan mata saat menggiring bola sebaiknya tidak menunduk terus-menerus ke bola?',
+    themeTitle: 'Kasus 05 · Serangan Balik Cepat Sayap Kanan',
+    cognitiveLevel: 'C5 · Mengevaluasi',
+    tacticalZone: 'counter_sprint',
+    scenario:
+      'Tim SMP Nusantara melancarkan serangan balik cepat. Di depan Bagas terdapat ruang kosong sepanjang 25 meter menuju kotak penalti lawan sebelum bek mengejar dari belakang.',
+    question:
+      'Strategi menggiring bola manakah yang paling tepat diterapkan Bagas untuk memaksimalkan kecepatan tanpa kehilangan kendali?',
     options: [
-      'Agar sepatu tidak cepat kotor terkena rumput',
-      'Supaya bisa mengamati posisi rekan, ruang kosong, dan lawan di depan',
-      'Agar bola bergerak lebih cepat ke luar lapangan',
-      'Untuk mengurangi penggunaan otot paha'
+      'Menggiring dengan telapak kaki secara menyamping di setiap langkah',
+      'Mendorong bola ritmis setiap 2–3 langkah lari menggunakan punggung kaki dengan ayunan lengan alami',
+      'Melakukan sentuhan zig-zag rapat kaki bagian dalam setiap setengah langkah',
+      'Menendang bola sejauh 20 meter ke depan lalu berlari mengejarnya'
     ],
     correctIndex: 1,
-    explanation: 'Melakukan sapuan pandangan (scanning) ke depan membuat pemain mampu mengambil keputusan kapan harus berbelok, mengoper, atau menembak.'
+    explanation:
+      'Di ruang terbuka untuk serangan balik, punggung kaki menjaga ritme lari sprint tetap alami sekaligus menjaga bola bergerak sejajar jalur lari dengan kontrol terukur.'
   },
   {
     id: 6,
-    category: 'Menghentikan Bola',
-    question: 'Prinsip biomekanika terpenting saat meredam bola datar menggunakan kaki bagian dalam adalah...',
+    category: 'Menggiring Bola',
+    themeTitle: 'Kasus 06 · Duel Satu Lawan Satu di Garis Tepi',
+    cognitiveLevel: 'C6 · Merancang Solusi',
+    tacticalZone: 'shield_dribble',
+    scenario:
+      'Tari berhadapan satu lawan satu dengan bek di sisi kiri. Lawan mencondongkan badan untuk memotong jalur tengah lapangan, sementara ruang bebas terbuka di sisi luar.',
+    question:
+      'Bagaimana rancangan gerak yang paling efektif agar Tari bisa berbelok cepat ke ruang luar sekaligus melindungi bola?',
     options: [
-      'Menegangkan engkel sekeras mungkin agar bola memantul balik',
-      'Menarik kaki sedikit ke belakang tepat saat bola menyentuh kaki (cushioning)',
-      'Mencondongkan kepala ke belakang menjauhi bola',
-      'Menendang balik bola secara langsung tanpa jeda'
+      'Merendahkan lutut, memiringkan bahu, memutar engkel masuk, lalu menyentuh sisi bola dengan kaki bagian luar sambil melindungi bola dengan tubuh',
+      'Berdiri tegak lurus lalu menendang bola tinggi melewati atas kepala bek lawan',
+      'Menarik bola ke belakang dengan tumit tanpa memindahkan berat badan',
+      'Memutar kaki 90° keluar dan berhenti diam di garis tepi'
     ],
-    correctIndex: 1,
-    explanation: 'Gerakan menarik kaki sedikit ke belakang saat kontak menyerap energi kinetik bola sehingga bola berhenti tenang di depan kaki.'
+    correctIndex: 0,
+    explanation:
+      'Menggiring dengan kaki bagian luar memungkinkan perubahan arah mendadak ke sisi luar sekaligus menempatkan bahu dan badan sebagai perisai antara lawan dan bola.'
   },
   {
     id: 7,
     category: 'Menghentikan Bola',
-    question: 'Ketika menghentikan bola menggunakan telapak kaki, bagaimana posisi tumit dan ujung jari kaki yang benar?',
+    themeTitle: 'Kasus 07 · Pantulan Keras di Area Pertahanan',
+    cognitiveLevel: 'C4 · Menganalisis',
+    tacticalZone: 'cushion_trap',
+    scenario:
+      'Bek tengah Andre menerima umpan datar yang sangat kencang dari kiper. Namun saat bola menyentuh kaki bagian dalam Andre, bola memantul balik sejauh 2 meter dan nyaris direbut penyerang lawan.',
+    question:
+      'Analisis biomekanika yang menjelaskan mengapa bola tersebut memantul jauh adalah...',
     options: [
-      'Tumit lebih tinggi dan ujung jari menancap ke tanah',
-      'Telapak kaki rata sejajar rumput',
-      'Tumit lebih rendah dan ujung jari terangkat membentuk sudut ±30° terhadap tanah',
-      'Kaki disilangkan di belakang kaki tumpu'
+      'Andre menarik kakinya ke belakang terlalu jauh sebelum bola tiba',
+      'Engkel Andre terlalu kaku dan ia menahan kaki diam tanpa gerakan meredam (cushioning) ke belakang saat kontak',
+      'Andre menggunakan kaki bagian luar sehingga bola meluncur lurus',
+      'Kaki tumpu Andre ditekuk terlalu dalam saat menyambut bola'
     ],
-    correctIndex: 2,
-    explanation: 'Sudut terbuka ±30° dengan tumit lebih rendah membentuk kantong pengunci alami agar bola tertahan di antara telapak kaki dan rumput.'
+    correctIndex: 1,
+    explanation:
+      'Kaki yang tegang dan diam bertindak seperti dinding pantul. Menarik kaki sedikit ke belakang dengan engkel rileks saat kontak berfungsi menyerap energi kinetik bola.'
   },
   {
     id: 8,
     category: 'Menghentikan Bola',
-    question: 'Bagaimana sikap pelaksanaan yang tepat ketika menerima bola lambung setinggi pinggang menggunakan paha?',
+    themeTitle: 'Kasus 08 · Kontrol Instan di Ruang Sempit',
+    cognitiveLevel: 'C5 · Mengevaluasi',
+    tacticalZone: 'sole_lock',
+    scenario:
+      'Di depan kotak penalti yang padat, Nadia menerima umpan mendatar dan harus langsung menghentikan bola tepat di kakinya. Namun bola justru lolos melewati kolong sepatunya.',
+    question:
+      'Jika Nadia menggunakan teknik telapak kaki, kesalahan posisi kaki manakah yang menyebabkan bola lolos ke belakang?',
     options: [
-      'Mengangkat lutut setinggi dada lalu menendang bola ke atas',
-      'Menyambut bola pada bagian tengah paha lalu menurunkan paha secara lembut saat kontak',
-      'Mengeraskan tempurung lutut agar bola memantul tinggi',
-      'Melompat ke belakang saat bola datang'
+      'Tumit terlalu rendah sementara ujung jari kaki terangkat 30°',
+      'Telapak kaki diangkat terlalu tinggi dan rata sejajar rumput sehingga tidak membentuk sudut pengunci terhadap bola',
+      'Berat badan Nadia bertumpu pada kaki penumpu di samping bola',
+      'Nadia mengarahkan pandangan ke laju bola yang datang'
     ],
     correctIndex: 1,
-    explanation: 'Menyambut bola di otot paha tengah sambil menurunkan paha secara lembut meredam pantulan sehingga bola jatuh jinak di depan kaki.'
+    explanation:
+      'Untuk mengunci bola datar dengan telapak kaki, tumit harus lebih rendah daripada ujung sepatu membentuk sudut ±30° agar tercipta celah penahan antara telapak dan rumput.'
+  },
+  {
+    id: 9,
+    category: 'Menghentikan Bola',
+    themeTitle: 'Kasus 09 · Bola Lambung Setinggi Pinggang',
+    cognitiveLevel: 'C6 · Merancang Solusi',
+    tacticalZone: 'aerial_thigh',
+    scenario:
+      'Sapuan bek lawan melambung tinggi menuju posisi Rudi di garis tengah. Bola diperkirakan jatuh setinggi pinggang saat tiba di depan tubuh Rudi.',
+    question:
+      'Urutan gerak terbaik yang harus dilakukan Rudi agar bola langsung jatuh jinak di depan kakinya dalam satu sentuhan adalah...',
+    options: [
+      'Menyambut bola dengan tempurung lutut yang dikeraskan lalu mendorongnya ke atas',
+      'Mengangkat paha datar ±90°, menyambut bola pada otot paha tengah, dan menurunkan paha secara lembut saat kontak',
+      'Melompat tinggi dan menahan bola dengan ujung jari kaki lurus ke depan',
+      'Membiarkan bola memantul tinggi di rumput lalu mengejarnya ke belakang'
+    ],
+    correctIndex: 1,
+    explanation:
+      'Paha yang diangkat horizontal menyambut bola di otot tengah yang empuk; gerakan menurunkan paha saat kontak meredam pantulan sehingga bola jatuh rapi di depan kaki.'
+  },
+  {
+    id: 10,
+    category: 'Kombinasi Gerak',
+    themeTitle: 'Kasus 10 · Transisi Penentu Kemenangan Menit Akhir',
+    cognitiveLevel: 'C6 · Merancang Solusi',
+    tacticalZone: 'transition',
+    scenario:
+      'Skor imbang 1-1 pada menit akhir. Gelandang menerima umpan lambung setinggi pinggang di ruang tengah, harus melewati satu pemain bertahan yang datang dari depan, lalu mengirim umpan datar akurat ke penyerang.',
+    question:
+      'Rangkaian teknik berurutan paling efektif dan logis untuk menyelesaikan situasi pertandingan tersebut adalah...',
+    options: [
+      'Menendang langsung dengan ujung kaki → menggiring dengan telapak kaki → menghentikan bola dengan paha',
+      'Menghentikan bola lambung dengan paha → menggiring melewati lawan dengan kaki bagian luar/dalam → mengumpan datar akurat dengan kaki bagian dalam',
+      'Menghentikan bola dengan telapak kaki di udara → menendang melambung dengan punggung kaki ke luar lapangan',
+      'Menggiring lurus dengan punggung kaki sebelum bola datang → menendang bola dengan tumit'
+    ],
+    correctIndex: 1,
+    explanation:
+      'Urutan paling logis sesuai situasi lapangan adalah meredam bola lambung memakai paha, melakukan slalom melewati bek memakai kaki bagian luar/dalam, lalu mengirim umpan datar akurat dengan kaki bagian dalam.'
   }
 ];
