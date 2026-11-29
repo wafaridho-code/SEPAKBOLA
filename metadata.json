@@ -1,0 +1,6 @@
+{
+  "name": "Lab Gerak Sepakbola PJOK 8",
+  "description": "Media Pembelajaran Interaktif PJOK Kelas 8 materi Permainan Bola Besar Sepakbola mencakup teknik menendang, menggiring, dan menghentikan bola dengan animasi 3D interaktif dan video tutorial.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
